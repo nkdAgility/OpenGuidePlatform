@@ -34,7 +34,7 @@ if($Stage -in @('All','Prepare','Serve')){
         Initialize-GuideResolvedModule -WorkspaceRoot $root -SourcePath $source -PlatformRoot $platformRoot -OutputPath $output -Prepare
         $inputArguments=@{WorkspaceRoot=$root;Policy=$policy;PolicyPath=$PolicyPath;PlatformRoot=$platformRoot;OverlayPath=$overlay;Version=$Version;Target=$Target}
         $resolution=Get-GuideModuleResolution -PlatformRoot $platformRoot -SourcePath $source -Version $Version
-        $values=@{params=@{AzureSitesConfig=$Target;GitVersion_SemVer="v$(if($SiteVersion){$SiteVersion}else{$Version})"}}
+        $values=@{params=@{AzureSitesConfig=$Target;GitVersion_SemVer="v$(if($SiteVersion){$SiteVersion}else{$Version})";OpenGuidePlatformVersion="v$Version"}}
         if($resolution.Mode -ne 'release'){$values.module=@{replacements=@($resolution.Replacements)}}
         if($BaseUrl){
             $address=[uri]$BaseUrl

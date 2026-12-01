@@ -1,7 +1,7 @@
 BeforeAll {
     $root=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
     . "$root/system/OpenGuidePlatform.PowerShell.GuideSiteBuild/GuideSiteBuild/Invoke-GuideSiteBuild.ps1"
-    function Install-GuideBuildDependencies {}
+    function Install-GuideBuildDependencies { param($WorkspaceRoot,$Deployment,$Scope) }
     function Invoke-GuideArtifactDeployment { param($DeploymentRoot,$WorkspaceRoot,$SourceCommit,$Target,$DeploymentEnvironment,$DeploymentAdapter,$ExpectedUrl) }
     function git { $global:LASTEXITCODE=0; 'a'*40 }
 }
@@ -28,6 +28,17 @@ Describe 'Complete local guide-site execution' {
         Invoke-GuideSiteBuild @arguments
         Should -Invoke Invoke-GuideArtifactDeployment -Times 0 -Exactly
         $global:OgpStages.Count|Should -Be 1
+    }
+    It 'installs dependencies in the requested scope before reading site settings' {
+        New-Item -ItemType Directory "$TestDrive/.OpenGuidePlatform" -Force|Out-Null
+        'Settings must not be parsed before dependencies are installed'|Set-Content "$TestDrive/.OpenGuidePlatform/settings.yaml"
+        Mock Install-GuideBuildDependencies {}
+        Invoke-GuideSiteBuild @arguments -Stage Dependencies -DependencyScope CurrentUser
+        Should -Invoke Install-GuideBuildDependencies -Times 1 -Exactly -ParameterFilter {
+            $WorkspaceRoot -eq $TestDrive -and $Scope -eq 'CurrentUser'
+        }
+        $global:OgpStages.Count|Should -Be 0
+        Remove-Item "$TestDrive/.OpenGuidePlatform/settings.yaml"
     }
     It 'never deploys when the preceding build or validation fails' {
         $global:OgpBuildFails=$true

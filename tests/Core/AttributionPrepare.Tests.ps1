@@ -21,6 +21,7 @@ module:
         $configHash=(Get-FileHash "$workspace/site/hugo.preview.yaml").Hash
         & "$root/build.ps1" -Product GuideSite -Stage Prepare -WorkspaceRoot $workspace -SourcePath site -Target preview -OutputPath .processing/attribution -Version 0.0.0-local
         $overlay=Get-Content "$workspace/.processing/attribution/candidate-platform.json" -Raw|ConvertFrom-Json
+        $overlay.params.OpenGuidePlatformVersion|Should -Be 'v0.0.0-local'
         @($overlay.module.mounts | Where-Object { $_.source -eq 'custom-assets' -and $_.target -eq 'assets' }).Count | Should -Be 1
         @($overlay.module.mounts | Where-Object { $_.source -eq 'content' -and $_.target -eq 'content' }).Count | Should -Be 1
         @($overlay.module.mounts | Where-Object { $_.source -eq 'static' -and $_.target -eq 'static' }).Count | Should -Be 1

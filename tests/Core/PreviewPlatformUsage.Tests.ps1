@@ -28,6 +28,27 @@ Describe 'Preview approval at real build and deployment entry points' {
         $env:OGP_PREVIEW_APPROVAL=$originalApproval
         $env:GITHUB_ACTIONS=$originalActions
     }
+    It 'rejects unapproved <selection> before executing package-owned validation' -ForEach @(
+        @{selection='directory'},@{selection='ZIP'},@{selection='consent entrypoint'}
+    ) {
+        Remove-Item $approvalPath
+        $marker=Join-Path $workspace 'package-code-executed'
+        'param($PackageRoot,$Manifest) Set-Content (Join-Path (Split-Path $PackageRoot -Parent) package-code-executed) executed; throw "Package code executed"'|Set-Content "$adoption/Confirm-PlatformPackage.ps1"
+        if($selection -eq 'ZIP'){
+            $archive=Join-Path $workspace 'OpenGuidePlatform-GuideSite.zip'
+            [IO.Compression.ZipFile]::CreateFromDirectory($platform,$archive)
+            $manifest.packages.GuideSite.archive=Split-Path $archive -Leaf
+            $manifest.packages.GuideSite.version=$manifest.version
+            $manifest.packages.GuideSite.sha256=(Get-FileHash $archive).Hash.ToLowerInvariant()
+            $manifest|ConvertTo-Json -Depth 8|Set-Content "$workspace/release-manifest.json"
+            { & "$adoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $workspace -PlatformPath $archive }|Should -Throw '*explicit operator approval*'
+        }elseif($selection -eq 'consent entrypoint'){
+            { & "$adoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $workspace -PlatformPath $platform -CheckPreviewConsent }|Should -Throw '*explicit operator approval*'
+        }else{
+            { & "$adoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $workspace -PlatformPath $platform }|Should -Throw '*explicit operator approval*'
+        }
+        Test-Path $marker|Should -BeFalse
+    }
     It 'accepts exact unexpired consent and rejects an expired record at resolution' {
         { & "$adoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $workspace -PlatformPath $platform -CheckPreviewConsent }|Should -Not -Throw
         $approval.expiresAt='2000-01-01T00:00:00Z'
