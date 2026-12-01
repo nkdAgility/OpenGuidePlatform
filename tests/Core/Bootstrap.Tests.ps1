@@ -75,6 +75,7 @@ if(Test-Path "$WorkspaceRoot/simulate-stale-snapshot"){ $expected='0'*64 }
 }
 Describe 'Guide-site installation and update' {
     BeforeEach {
+        $priorActions=$env:GITHUB_ACTIONS;$env:GITHUB_ACTIONS=$null
         Mock Invoke-RestMethod { [IO.File]::ReadAllText($resolver) }
         $global:OgpBootstrapOffline=$false
         $global:OgpLockFailure=$false
@@ -98,6 +99,7 @@ Describe 'Guide-site installation and update' {
         @{schemaVersion=1;scope='temporary-testing';approvedBy='Fixture operator';reason='Explicit regression test consent';expiresAt=[DateTimeOffset]::UtcNow.AddHours(1).ToString('o');releases=$approvedReleases}|ConvertTo-Json -Depth 8|Set-Content "$workspace/.OpenGuidePlatform/preview-approval.json"
     }
     AfterEach {
+        $env:GITHUB_ACTIONS=$priorActions
         # The installed fixture imports a fake Build module; do not leak it into other tests.
         Get-Module OpenGuidePlatform.PowerShell.GuideSiteBuild,OpenGuidePlatform.PowerShell.GuideSiteAdoption,OpenGuidePlatform.PowerShell.Core -All | Where-Object { $_.Path.StartsWith($TestDrive+[IO.Path]::DirectorySeparatorChar) } | Remove-Module -Force
     }

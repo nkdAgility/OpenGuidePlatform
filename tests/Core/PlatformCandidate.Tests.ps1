@@ -35,6 +35,7 @@ BeforeAll {
 }
 Describe 'Candidate ZIP restoration before publication' {
     BeforeEach {
+        $priorActions=$env:GITHUB_ACTIONS;$env:GITHUB_ACTIONS=$null
         $workflowEnvironment=@{}
         foreach($name in @('PLATFORM_RELEASE','PLATFORM_PACKAGE_URL','PLATFORM_PACKAGE_SHA256','PLATFORM_VERSION')){
             $workflowEnvironment[$name]=[Environment]::GetEnvironmentVariable($name)
@@ -49,6 +50,7 @@ Describe 'Candidate ZIP restoration before publication' {
         $arguments=@{PackageUrl='https://api.github.com/repos/example/platform/actions/artifacts/123/zip';ExpectedVersion='1.2.3-Preview.4';ExpectedCommit=('a'*40);OutputPath='.processing/install'}
     }
     AfterEach {
+        $env:GITHUB_ACTIONS=$priorActions
         Pop-Location
         foreach($name in $workflowEnvironment.Keys){[Environment]::SetEnvironmentVariable($name,$workflowEnvironment[$name])}
     }

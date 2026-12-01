@@ -6,7 +6,7 @@ param(
     [ValidateSet('Auto','Local','Preview','Production','Path')][string]$PlatformSource='Auto',
     [string]$PlatformPath,[string]$PlatformRelease,[string]$DefaultPlatformRoot,
     [ValidateSet('GuideSite','Platform')][string]$Product='GuideSite',
-    [switch]$ReadSettings,[switch]$UseInstalled,[switch]$CheckPreviewConsent,[switch]$FromWorkflow,[uri]$PackageUrl,[string]$PackageSha256,[string]$ExpectedVersion,[string]$ExpectedCommit,[string]$OutputPath
+    [switch]$ReadSettings,[switch]$ReadUpdateSelection,[ValidateSet('','preview','production')][string]$UpdateRing,[switch]$UseInstalled,[switch]$CheckPreviewConsent,[switch]$FromWorkflow,[uri]$PackageUrl,[string]$PackageSha256,[string]$ExpectedVersion,[string]$ExpectedCommit,[string]$OutputPath
 )
 function Assert-PreviewPlatformConsent($Manifest) {
     $version=[string]$Manifest.version
@@ -21,6 +21,7 @@ function Assert-PreviewPlatformConsent($Manifest) {
     $remediation='Preview OGP requires explicit operator approval for this exact release. Use a published stable release, or obtain a temporary-testing preview-approval.json as documented. Agents must never create approval without the operator explicitly approving that preview.'
     $approvalJson=$env:OGP_PREVIEW_APPROVAL
     if(-not $approvalJson){
+        if($env:GITHUB_ACTIONS -eq 'true'){throw "Hosted preview testing requires externally supplied OGP_PREVIEW_APPROVAL in every job. $remediation"}
         if(-not (Test-Path -LiteralPath $path -PathType Leaf)){throw $remediation}
         if((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Linked preview approval is not supported.'}
         $approvalJson=Get-Content -LiteralPath $path -Raw
@@ -92,6 +93,28 @@ function Select-PlatformRelease([string]$Selection,[string]$Ring) {
     return $selected.Tag
 }
 if($ReadSettings){return Get-PlatformSettings $WorkspaceRoot}
+if($ReadUpdateSelection){
+    if($UpdateRing -and ($PlatformSource -ne 'Auto' -or $PlatformPath)){throw 'Select an update ring or an explicit platform source/path, not both.'}
+    $settings=Get-PlatformSettings $WorkspaceRoot
+    $source=$PlatformSource;$release=$PlatformRelease
+    if($UpdateRing){$source=if($UpdateRing -eq 'production'){'Production'}else{'Preview'}}
+    if($source -eq 'Auto' -and $PlatformPath){$source='Path'}
+    if($source -eq 'Auto' -and $release){$source=if($release.Contains('-')){'Preview'}else{'Production'}}
+    if($settings -and -not $release -and -not $PlatformPath){
+        $configured=[string]$settings.platform.version
+        if($source -eq 'Auto'){
+            # Unqualified updates preserve exact pins and families. Leaving a preview
+            # selects its stable counterpart, never an unrelated latest major.
+            $release=$configured.Split('-')[0];$source='Production'
+        }elseif($configured -match '^v[0-9]+(?:\.[0-9]+)?$'){$release=$configured}
+    }
+    if($source -eq 'Auto'){
+        $source='Production'
+        $recordPath=Join-Path $WorkspaceRoot '.OpenGuidePlatform/installation.json'
+        if(Test-Path $recordPath){$record=Get-Content $recordPath -Raw|ConvertFrom-Json;$release=([string]$record.releaseTag).Split('-')[0]}
+    }
+    return [pscustomobject]@{Source=$source;Release=$release;Path=$PlatformPath}
+}
 if($CheckPreviewConsent){
     $manifest=Get-Content (Join-Path $PlatformPath 'release-manifest.json') -Raw|ConvertFrom-Json
     $null=& (Join-Path $PlatformPath 'system/OpenGuidePlatform.PowerShell.GuideSiteAdoption/Confirm-PlatformPackage.ps1') -PackageRoot $PlatformPath -Manifest $manifest

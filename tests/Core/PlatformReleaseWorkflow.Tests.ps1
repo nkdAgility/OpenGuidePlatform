@@ -14,7 +14,7 @@ Describe 'Platform release event eligibility' {
     It 'gates publication on sample success and excludes PR and merge-group events' {
         $workflow.jobs.release.needs|Should -Contain 'build'
         $workflow.jobs.release.needs|Should -Contain 'sample'
-        # Exact event whitelist is deliberate: versions choose the channel, not publication permission.
-        $workflow.jobs.release.if|Should -Be '${{ github.event_name == ''push'' }}'
+        # Only validated stable-tag pushes can publish; branch and synthetic runs cannot.
+        $workflow.jobs.release.if|Should -Be '${{ github.event_name == ''push'' && startsWith(github.ref, ''refs/tags/v'') && needs.build.outputs.version != ''0.0.0-local'' && !contains(needs.build.outputs.version, ''-'') }}'
     }
 }

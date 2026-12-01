@@ -4,10 +4,12 @@ BeforeAll {
     $buildModule=Get-Module OpenGuidePlatform.PowerShell.GuideSiteBuild
     $originalModuleRoot=& $buildModule { $script:GuideBuildModuleRoot }
     $originalApproval=$env:OGP_PREVIEW_APPROVAL
+    $originalActions=$env:GITHUB_ACTIONS
 }
 Describe 'Preview approval at real build and deployment entry points' {
     BeforeEach {
         $env:OGP_PREVIEW_APPROVAL=$null
+        $env:GITHUB_ACTIONS=$null
         $workspace=Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         $platform=Join-Path $workspace 'candidate'
         $adoption=Join-Path $platform 'system/OpenGuidePlatform.PowerShell.GuideSiteAdoption'
@@ -24,6 +26,7 @@ Describe 'Preview approval at real build and deployment entry points' {
     AfterEach {
         & $buildModule { param($Directory) $script:GuideBuildModuleRoot=$Directory } $originalModuleRoot
         $env:OGP_PREVIEW_APPROVAL=$originalApproval
+        $env:GITHUB_ACTIONS=$originalActions
     }
     It 'accepts exact unexpired consent and rejects an expired record at resolution' {
         { & "$adoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $workspace -PlatformPath $platform -CheckPreviewConsent }|Should -Not -Throw
@@ -32,6 +35,7 @@ Describe 'Preview approval at real build and deployment entry points' {
         { & "$adoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $workspace -PlatformPath $platform -CheckPreviewConsent }|Should -Throw '*explicit operator approval*'
     }
     It 'checks externally supplied CI consent without creating a local approval' {
+        $env:GITHUB_ACTIONS='true'
         Remove-Item $approvalPath
         $env:OGP_PREVIEW_APPROVAL=$approval|ConvertTo-Json -Depth 8
         { & "$adoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $workspace -PlatformPath $platform -CheckPreviewConsent }|Should -Not -Throw
@@ -39,6 +43,10 @@ Describe 'Preview approval at real build and deployment entry points' {
         $approval.releases[0].guideSiteSha256='c'*64
         $env:OGP_PREVIEW_APPROVAL=$approval|ConvertTo-Json -Depth 8
         { & "$adoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $workspace -PlatformPath $platform -CheckPreviewConsent }|Should -Throw '*explicit operator approval*'
+    }
+    It 'refuses hosted preview use with only a site-local approval file' {
+        $env:GITHUB_ACTIONS='true'
+        { & "$adoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $workspace -PlatformPath $platform -CheckPreviewConsent }|Should -Throw '*Hosted preview testing requires externally supplied*'
     }
     It 'rechecks expiry before resumed Build can read or use prepared output' {
         $approval.expiresAt='2000-01-01T00:00:00Z'

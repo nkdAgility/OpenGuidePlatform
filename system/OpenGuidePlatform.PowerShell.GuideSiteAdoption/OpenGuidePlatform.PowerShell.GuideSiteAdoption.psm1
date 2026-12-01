@@ -226,18 +226,9 @@ Write-Host "Installed $ReleaseTag. Review git diff, run ./build.ps1, then commit
 function Update-GuideSitePlatform {
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory)][string]$WorkspaceRoot,[ValidateSet('Auto','Local','Preview','Production','Path')][string]$PlatformSource='Auto',[string]$PlatformPath,[string]$PlatformRelease,[ValidateSet('','preview','production')][string]$Ring)
-if($Ring){
-    if($PlatformSource -ne 'Auto' -or $PlatformPath){throw 'Select an update ring or an explicit platform source/path, not both.'}
-    $PlatformSource=if($Ring -eq 'production'){'Production'}else{'Preview'}
-}
-if($PlatformSource -eq 'Auto' -and -not $PlatformPath -and -not $PlatformRelease -and -not $Ring){$PlatformSource='Production'}
 $record=Get-Content "$WorkspaceRoot/.OpenGuidePlatform/installation.json" -Raw|ConvertFrom-Json
-$settings=& "$PSScriptRoot/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $WorkspaceRoot -ReadSettings
-if($settings -and -not $PlatformRelease -and -not $PlatformPath -and (($PlatformSource -eq 'Auto' -and -not $Ring) -or $settings.platform.version -match '^v[0-9]+(?:\.[0-9]+)?$')){
-    $PlatformRelease=[string]$settings.platform.version
-    if(-not $Ring -and $PlatformSource -eq 'Auto'){$PlatformSource=if($settings.platform.ring -eq 'production'){'Production'}else{'Preview'}}
-}
-if($PlatformSource -eq 'Auto' -and -not $PlatformPath -and -not $PlatformRelease){$PlatformSource=if($record.release.channel -eq 'stable'){'Production'}else{'Preview'}}
+$selection=& "$PSScriptRoot/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $WorkspaceRoot -ReadUpdateSelection -PlatformSource $PlatformSource -PlatformPath $PlatformPath -PlatformRelease $PlatformRelease -UpdateRing $Ring
+$PlatformSource=$selection.Source;$PlatformRelease=$selection.Release;$PlatformPath=$selection.Path
 $package=& "$PSScriptRoot/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $WorkspaceRoot -PlatformSource $PlatformSource -PlatformPath $PlatformPath -PlatformRelease $PlatformRelease
 if(-not (Test-Path "$package/release-manifest.json")){throw 'An update needs a packaged release with its manifest. Build the local candidate package first, then supply its ZIP path.'}
 if($PlatformPath){

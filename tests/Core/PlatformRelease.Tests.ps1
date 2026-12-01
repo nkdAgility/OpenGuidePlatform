@@ -30,6 +30,7 @@ BeforeAll {
 }
 Describe 'Released platform restoration boundary' {
     BeforeEach {
+        $priorActions=$env:GITHUB_ACTIONS;$env:GITHUB_ACTIONS=$null
         $global:OgpReleaseTestPrerelease=$true
         $workspace=Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         [IO.Directory]::CreateDirectory($workspace)|Out-Null
@@ -43,7 +44,7 @@ Describe 'Released platform restoration boundary' {
         [IO.File]::WriteAllText("$global:OgpReleaseTestAssets/release-manifest.json",(ConvertTo-PackageManifest $manifest|ConvertTo-Json -Depth 10))
         Push-Location $workspace
     }
-    AfterEach { Pop-Location }
+    AfterEach { Pop-Location;$env:GITHUB_ACTIONS=$priorActions }
     It 'selects by semantic version inside the configured boundary and ring' -ForEach @(
         @{Selection='v1';Ring='production';Expected='v1.10.0'},
         @{Selection='v1.2';Ring='production';Expected='v1.2.11'},

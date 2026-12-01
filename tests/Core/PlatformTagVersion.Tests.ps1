@@ -67,4 +67,10 @@ Describe 'Platform version selection for a pushed release tag' {
         $identity.Version|Should -Be '0.0.0-local'
         $identity.SampleTarget|Should -Be $Target
     }
+    It 'does not deploy a real stable package on a manual dispatch against its tag' {
+        Import-Module "$root/system/OpenGuidePlatform.PowerShell.PlatformBuild/OpenGuidePlatform.PowerShell.PlatformBuild.psm1"
+        $identity=Get-PlatformCIBuildIdentity -Version '1.0.2' -Ref 'refs/tags/v1.0.2' -Event workflow_dispatch -IsGitHubActions $true
+        $identity.Version|Should -Be '0.0.0-local'
+        $identity.SampleTarget|Should -Be preview
+    }
 }

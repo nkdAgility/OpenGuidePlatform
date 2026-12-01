@@ -96,7 +96,7 @@ jobs:
           persist-credentials: false
       - uses: peaceiris/actions-hugo@v3
         with:
-          hugo-version: ${{ vars.HUGO_BUILD_VERSION || 'latest' }}
+          hugo-version: ${{ vars.HUGO_BUILD_VERSION || '0.164.0' }}
           extended: true
       - uses: actions/setup-go@v7
         with:
@@ -203,7 +203,7 @@ jobs:
           path: .processing
       - uses: peaceiris/actions-hugo@v3
         with:
-          hugo-version: ${{ vars.HUGO_BUILD_VERSION || 'latest' }}
+          hugo-version: ${{ vars.HUGO_BUILD_VERSION || '0.164.0' }}
           extended: true
       - uses: actions/setup-go@v7
         with:
