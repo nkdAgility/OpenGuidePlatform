@@ -10,8 +10,6 @@ function Invoke-GuideSiteBuild {
     )
     $ErrorActionPreference='Stop'
     $platformRoot=Split-Path (Split-Path $script:GuideBuildModuleRoot -Parent) -Parent
-    $settings=if(Test-Path (Join-Path $WorkspaceRoot '.OpenGuidePlatform/settings.yaml')){& "$platformRoot/system/OpenGuidePlatform.PowerShell.GuideSiteAdoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $WorkspaceRoot -ReadSettings}
-    if($settings){$SourcePath=[string]$settings.site.source}
     if(-not $Version){
         $metadata=Join-Path (Split-Path (Split-Path $script:GuideBuildModuleRoot -Parent) -Parent) 'platform.json'
         $Version=if(Test-Path -LiteralPath $metadata){(Get-Content $metadata -Raw|ConvertFrom-Json).version}else{'0.0.0-local'}
@@ -25,6 +23,9 @@ function Invoke-GuideSiteBuild {
         if($identity.version -cne $Version){throw 'Build version differs from the executing platform. Select the intended platform package.'}
     }
     if($Stage -eq 'Dependencies'){Install-GuideBuildDependencies -WorkspaceRoot $WorkspaceRoot -Deployment:$Deploy -Scope $DependencyScope;return}
+    # Bootstrap the requested dependency scope before settings can load YAML.
+    $settings=if(Test-Path (Join-Path $WorkspaceRoot '.OpenGuidePlatform/settings.yaml')){& "$platformRoot/system/OpenGuidePlatform.PowerShell.GuideSiteAdoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $WorkspaceRoot -ReadSettings}
+    if($settings){$SourcePath=[string]$settings.site.source}
     if(-not $OutputPath){$OutputPath='.processing/guidesite/'+[guid]::NewGuid().ToString('N')}
     $contextPath=Join-Path $WorkspaceRoot "$OutputPath/delivery-context.json"
     $delivery=$null
