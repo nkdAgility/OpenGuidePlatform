@@ -46,16 +46,16 @@ function Get-GuidePreparedInputs {
     foreach($guide in $Policy.guides){Add-InputTree (Resolve-GuideWorkspacePath $WorkspaceRoot $guide.contentRoot) "guide/$($guide.id)"}
     foreach($path in $Policy.wrapper.requiredFiles){Add-InputFile (Resolve-GuideWorkspacePath $WorkspaceRoot $path)}
     Add-InputFile (Resolve-GuideWorkspacePath $WorkspaceRoot $PolicyPath)
-    foreach($path in @('.OpenGuidePlatform/settings.yaml','.OpenGuidePlatform/delivery.yaml','.github/GitVersion.yml','go.mod','go.sum','go.work','go.work.sum','staticwebapp.config.json','staticwebapp.config.canary.json','staticwebapp.config.preview.json','staticwebapp.config.production.json')){
+    foreach($path in @('.OpenGuidePlatform/preview-approval.json','.OpenGuidePlatform/settings.yaml','.OpenGuidePlatform/delivery.yaml','.github/GitVersion.yml','go.mod','go.sum','go.work','go.work.sum','staticwebapp.config.json','staticwebapp.config.canary.json','staticwebapp.config.preview.json','staticwebapp.config.production.json')){
         Add-InputFile (Join-Path $WorkspaceRoot $path)
     }
-    foreach($component in @('OpenGuidePlatform.PowerShell.Core','OpenGuidePlatform.PowerShell.GuideSiteBuild','OpenGuidePlatform.Hugo.Guides')){
+    foreach($component in @('OpenGuidePlatform.PowerShell.Core','OpenGuidePlatform.PowerShell.GuideSiteBuild','OpenGuidePlatform.PowerShell.GuideSiteAdoption','OpenGuidePlatform.Hugo.Guides')){
         Add-InputTree (Join-Path $PlatformRoot "system/$component") "platform/$component"
     }
     foreach($guide in $Policy.guides){foreach($edition in $guide.editions){foreach($translation in $edition.translations){foreach($download in $translation.downloads){
         if($download.Contains('generationReceipt')){Add-InputFile (Resolve-GuideWorkspacePath $WorkspaceRoot $download.generationReceipt.path)}
     }}}}
-    foreach($file in @('platform.json','platform-resolution.json','build.ps1')){
+    foreach($file in @('platform.json','platform-resolution.json','release-manifest.json','build.ps1')){
         Add-InputFile (Join-Path $PlatformRoot $file)
     }
     Add-InputFile $OverlayPath
@@ -64,7 +64,7 @@ function Get-GuidePreparedInputs {
         # Store only hashes; environment values may contain deployment data.
         $records["environment/$($entry.Name)"]=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($(if($entry.Name -eq 'HUGO_MODULE_WORKSPACE' -and $env:OGP_BUILD_WORKSPACE){'<prepared-native-workspace>'}else{$entry.Value})))).ToLowerInvariant()
     }
-    foreach($name in @('GOFLAGS','GOWORK')){
+    foreach($name in @('GOFLAGS','GOWORK','OGP_PREVIEW_APPROVAL')){
         $value=[Environment]::GetEnvironmentVariable($name)
         if($name -eq 'GOWORK' -and $env:OGP_BUILD_WORKSPACE){$value='<prepared-native-workspace>'}
         $records["environment/$name"]=if($null -eq $value){'unset'}else{[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($value))).ToLowerInvariant()}

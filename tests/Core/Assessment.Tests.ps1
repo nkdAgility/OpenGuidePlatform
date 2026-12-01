@@ -13,13 +13,13 @@ Describe 'Shared Prepare assessment and reports' {
         [IO.File]::WriteAllText((Join-Path $directory 'index.md'),"---`ntitle: Guide`n---`nBody")
         $edition.translations[0].downloads=@()
     }
-    It 'warns without blocking a production site using prerelease OGP <Version>' -ForEach @(@{Version='1.2.3-Preview.4'},@{Version='1.2.3-rc.1'}) {
+    It 'blocks a production site using prerelease OGP <Version>' -ForEach @(@{Version='1.2.3-Preview.4'},@{Version='1.2.3-rc.1'}) {
         $result=Get-GuideAssessment $workspace $policy @('en') @{} ('a'*40) $Version -Target production
-        $result.outcome|Should -Be pass
+        $result.outcome|Should -Be fail
         $result.target|Should -Be production
         $warning=@($result.findings|Where-Object code -eq PRODUCTION_SITE_PREVIEW_PLATFORM)
         $warning.Count|Should -Be 1
-        $warning[0].severity|Should -Be warning
+        $warning[0].severity|Should -Be blocker
         ConvertTo-GuideAssessmentMarkdown $result|Should -Match 'PRODUCTION_SITE_PREVIEW_PLATFORM'
     }
     It 'does not warn for production OGP or a non-production site' {

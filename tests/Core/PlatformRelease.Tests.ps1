@@ -2,6 +2,7 @@ BeforeAll {
     function ConvertTo-PackageManifest($Manifest) {
         $copy=@{}+$Manifest
         $copy.schemaVersion=2
+        $copy.channel=if($copy.version.Contains('-')){'preview'}else{'stable'}
         $copy.packages=@{GuideSite=@{archive='OpenGuidePlatform-GuideSite.zip';version=$copy.version;sha256=$copy.sha256}}
         $copy.Remove('archive');$copy.Remove('sha256');$copy.Remove('bootstrapSha256')
         return $copy
@@ -17,7 +18,7 @@ BeforeAll {
             return (ConvertTo-Json -InputObject @(@(@{tag_name='v1.2.3-Preview.4';target_commitish=$global:OgpReleaseTestCommit;draft=$false;prerelease=$false;assets=@(@{name='OpenGuidePlatform-GuideSite.zip'});published_at='2026-09-01T00:00:00Z'})) -Depth 5)
         }
         if($args[0] -eq 'release' -and $args[1] -eq 'view'){
-            return (@{tagName='v1.2.3-Preview.4';targetCommitish=$global:OgpReleaseTestCommit;isDraft=$false}|ConvertTo-Json)
+            return (@{tagName='v1.2.3-Preview.4';targetCommitish=$global:OgpReleaseTestCommit;isDraft=$false;isPrerelease=$global:OgpReleaseTestPrerelease}|ConvertTo-Json)
         }
         if($args[0] -eq 'release' -and $args[1] -eq 'download'){
             $index=[Array]::IndexOf($args,'--dir')
@@ -29,6 +30,7 @@ BeforeAll {
 }
 Describe 'Released platform restoration boundary' {
     BeforeEach {
+        $global:OgpReleaseTestPrerelease=$true
         $workspace=Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         [IO.Directory]::CreateDirectory($workspace)|Out-Null
         $global:OgpReleaseTestAssets=Join-Path $workspace 'assets'
@@ -63,6 +65,11 @@ Describe 'Released platform restoration boundary' {
         $global:OgpReleaseTestCommit='b'*40
         { & $installer -ReleaseTag v1.2.3-Preview.4 -ExpectedCommit ('a'*40) -OutputPath .processing/install } | Should -Throw '*source/tag*'
         Test-Path .processing/install | Should -BeFalse
+    }
+    It 'rejects a release whose published prerelease flag disagrees with its tag' {
+        $global:OgpReleaseTestPrerelease=$false
+        { & $installer -ReleaseTag v1.2.3-Preview.4 -ExpectedCommit ('a'*40) -OutputPath .processing/install }|Should -Throw '*source/tag/channel*'
+        Test-Path .processing/install|Should -BeFalse
     }
     It 'fails with an actionable install instruction instead of silently selecting latest' {
         { & $installer -OutputPath .processing/install } | Should -Throw '*No OGP installation pin*'
@@ -120,6 +127,8 @@ Describe 'Released platform restoration boundary' {
         try{$null=$zip.CreateEntry('../escaped.txt')}finally{$zip.Dispose()}
         $manifest.sha256=(Get-FileHash "$global:OgpReleaseTestAssets/OpenGuidePlatform-GuideSite.zip").Hash.ToLowerInvariant()
         [IO.File]::WriteAllText("$global:OgpReleaseTestAssets/release-manifest.json",(ConvertTo-PackageManifest $manifest|ConvertTo-Json -Depth 10))
+        New-Item -ItemType Directory .OpenGuidePlatform -Force|Out-Null
+        @{schemaVersion=1;scope='temporary-testing';approvedBy='Fixture operator';reason='Archive traversal regression for an explicitly consented test package';expiresAt=[DateTimeOffset]::UtcNow.AddHours(1).ToString('o');releases=@(@{releaseTag=('v'+$manifest.version);sourceCommit=$manifest.sourceCommit;guideSiteSha256=$manifest.sha256})}|ConvertTo-Json -Depth 8|Set-Content .OpenGuidePlatform/preview-approval.json
         { & $installer -ReleaseTag v1.2.3-Preview.4 -ExpectedCommit ('a'*40) -OutputPath .processing/install } | Should -Throw '*Unsafe release archive*'
         Test-Path .processing/escaped.txt | Should -BeFalse
     }

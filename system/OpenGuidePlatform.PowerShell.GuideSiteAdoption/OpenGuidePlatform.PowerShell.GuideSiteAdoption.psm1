@@ -10,6 +10,7 @@ $manifest=Get-Content "$package/release-manifest.json" -Raw|ConvertFrom-Json -As
 $ReleaseTag='v'+$manifest.version
 $Channel=$manifest.channel
 $metadata=& "$PSScriptRoot/Confirm-PlatformPackage.ps1" -PackageRoot $package -Manifest $manifest
+& "$PSScriptRoot/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $root -PlatformPath $package -CheckPreviewConsent
 $work=Join-Path $package ('adoption-'+[guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($work)|Out-Null
 function Resolve-InstallPath([string]$Relative) {
@@ -229,6 +230,7 @@ if($Ring){
     if($PlatformSource -ne 'Auto' -or $PlatformPath){throw 'Select an update ring or an explicit platform source/path, not both.'}
     $PlatformSource=if($Ring -eq 'production'){'Production'}else{'Preview'}
 }
+if($PlatformSource -eq 'Auto' -and -not $PlatformPath -and -not $PlatformRelease -and -not $Ring){$PlatformSource='Production'}
 $record=Get-Content "$WorkspaceRoot/.OpenGuidePlatform/installation.json" -Raw|ConvertFrom-Json
 $settings=& "$PSScriptRoot/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $WorkspaceRoot -ReadSettings
 if($settings -and -not $PlatformRelease -and -not $PlatformPath -and (($PlatformSource -eq 'Auto' -and -not $Ring) -or $settings.platform.version -match '^v[0-9]+(?:\.[0-9]+)?$')){

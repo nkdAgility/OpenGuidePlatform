@@ -18,5 +18,8 @@ if($env:GITHUB_ACTIONS -eq 'true' -and $env:GITHUB_REF -like 'refs/tags/*'){
 }else{
     $version=Get-PlatformBuildVersion -WorkspaceRoot $WorkspaceRoot
 }
-if($env:GITHUB_OUTPUT){[IO.File]::AppendAllText($env:GITHUB_OUTPUT,"semVer=$($version.SemVer)`nsha=$($version.Sha)`n")}
+# Non-release CI tests source without consuming or publishing a preview release.
+# An exact stable tag is the only automatic publication path.
+$identity=Get-PlatformCIBuildIdentity -Version $version.SemVer -Ref $env:GITHUB_REF -Event $env:GITHUB_EVENT_NAME -IsGitHubActions ($env:GITHUB_ACTIONS -eq 'true')
+if($env:GITHUB_OUTPUT){[IO.File]::AppendAllText($env:GITHUB_OUTPUT,"semVer=$($version.SemVer)`nsha=$($version.Sha)`npackage-version=$($identity.Version)`nsample-target=$($identity.SampleTarget)`n")}
 $version

@@ -31,6 +31,7 @@ Actions policies include a `Require lockfile` workflow execution protection. It 
 Keep workflow YAML thin: action wiring and PowerShell entry-point calls only. Do not author JavaScript in pipelines. Guide-site launchers restore the selected release and call its PowerShell Build module; keep build logic in the distributed module.
 Work on a review branch, commit verified changes and keep preview evidence distinct from production approval.
 Do not change or deploy consumer sites as a side effect of platform work.
+Publish and validate the stable OGP release containing the intended functionality before adopting it in any dependent site. Preview use is permitted only for explicitly operator-approved temporary testing, bound to the exact release identity and expiry. Never create or extend a consumer's preview-approval.json without the operator's explicit preview decision. Production must reject previews. A request to update, existing settings, successful tests or a preview branch does not constitute approval.
 Root AGENTS.md and CLAUDE.md are symbolic links to this canonical file. Keep the links; edit only this file. Windows checkouts require symbolic link support and git core.symlinks=true. Maintain human README instructions whenever commands change.
 
 Do not create or use Git worktrees without the user's explicit permission. Work in the existing HugoGuides checkout; never place a repository checkout inside another repository.
