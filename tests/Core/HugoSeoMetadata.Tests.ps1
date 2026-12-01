@@ -58,6 +58,8 @@ languages:
   en: {weight: 1}
   ja: {weight: 2}
 params:
+  GitVersion_SemVer: v2.0.9
+  OpenGuidePlatformVersion: v2.4.1
   description: A long description which must not become the homepage title.
   keywords: guides
   siteProdUrl: https://fixture.example
@@ -83,6 +85,12 @@ $extra
 }
 
 Describe 'Rendered SEO metadata' {
+    It 'renders the agreed single-paragraph footer with separate site and platform versions' {
+        $html=Read-SeoPage 'configured/index.html'
+        $footer=[regex]::Match($html,'(?s)<footer\b.*?</footer>').Value
+        $footer|Should -Match 'v2\.0\.9 of this site was built by <a href="https://openguideplatform.com/">OpenGuidePlatform</a> v2\.4\.1 · Design and theme by <a href="https://hinshelwood.com/">Martin Hinshelwood</a>\.'
+        $footer|Should -Not -Match 'All rights reserved|Website design|<br\b'
+    }
     It 'uses a separate homepage title with site-name fallback' {
         (Read-SeoPage 'configured/index.html') | Should -Match '<title>Editorial homepage title</title>'
         (Read-SeoPage 'fallback/index.html') | Should -Match '<title>Fixture site</title>'
