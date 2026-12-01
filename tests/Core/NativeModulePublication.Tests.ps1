@@ -72,6 +72,7 @@ Describe 'Coordinated native module publication' {
         $releaseCall | Should -Match '--title v0.1.0-Preview.1'
         $notes=Get-Content "$assets/release-notes.md" -Raw
         $notes|Should -Match 'Update -ring preview -PlatformRelease v0.1.0-Preview.1'
+        $notes|Should -Not -Match 'build.ps1 -Target production'
         $notes|Should -Match 'First installation|OpenGuidePlatform-GuideSite.zip|settings.yaml'
     }
     It 'publishes a stable version as a normal release with the matching module tag' {
@@ -85,6 +86,7 @@ Describe 'Coordinated native module publication' {
         $releaseCall|Should -Not -Match '--prerelease|--latest=false'
         $releaseCall|Should -Match '--title v0.1.0'
         Get-Content "$assets/release-notes.md" -Raw|Should -Match 'Update -ring production -PlatformRelease v0.1.0'
+        Get-Content "$assets/release-notes.md" -Raw|Should -Match 'build.ps1 -Target production'
     }
     It 'keeps prerelease versions as preview releases' {
         & $publisher -WorkspaceRoot $root -OutputPath $assets
