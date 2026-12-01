@@ -57,9 +57,9 @@ For first installation, run:
 irm https://raw.githubusercontent.com/nkdAgility/OpenGuidePlatform/main/bootstrap.ps1 | iex
 ```
 
-It selects the newest installable preview release and verifies the download. On `main` or `master`, it creates a review branch; otherwise it uses your current branch. It updates the native Hugo dependency to the same release and preserves your wrapper YAML formatting. Existing files that conflict with the installation are reported for review.
+It selects the newest installable stable release and verifies the download. On `main` or `master`, it creates a review branch; otherwise it uses your current branch. Obtain any branch approval required by your repository before running it. It updates the native Hugo dependency to the same release and preserves your wrapper YAML formatting. Existing files that conflict with the installation are reported for review.
 
-Once installed, update on your review branch with `./build.ps1 Update -ring preview`. The remote bootstrap command also supports updates. Bootstrap is not installed into your repository or shipped as a release asset.
+Once installed, update on your review branch with `./build.ps1 Update -ring production`. The remote bootstrap command also supports updates. Bootstrap is not installed into your repository or shipped as a release asset.
 
 Workflow callers are site-owned: configure their triggers, inputs and secrets without losing those settings on update. Install `gh extension install github/gh-actions-lock` first. OGP updates recognised caller release references and regenerates their Actions lockfile alongside the native dependency; ambiguous callers or locking failures stop the update. See [caller ownership and updates](docs/using/first-adoption.md#caller-ownership-and-updates).
 
@@ -87,9 +87,9 @@ Once installed, run these commands from your guide-site repository:
 | Check preview output | `./build.ps1 -Target preview` |
 | Check production output | `./build.ps1 -Target production` |
 | Check inputs without building pages | `./build.ps1 -Stage Prepare` |
-| Update to the latest preview platform | `./build.ps1 Update -ring preview` |
+| Temporarily test an operator-approved preview | See [preview approval](#preview-approval); approval is required before `./build.ps1 Update -ring preview` |
 | Update to the latest production platform | `./build.ps1 Update -ring production` |
-| Preview an update's file changes | `./build.ps1 Update -ring preview -WhatIf` |
+| Preview an update's file changes | `./build.ps1 Update -ring production -WhatIf` |
 
 Build runs **Prepare → Build → Validate**. Prepare uses GitVersion to select the site's canary, preview or production ring and reads delivery destinations from `.OpenGuidePlatform/settings.yaml`. The shared workflow continues through Deploy and Verify. Install dependencies with `./build.ps1 Dependencies` (.NET SDK required); use `-PullRequestNumber 111` to reproduce a PR destination locally, or `-Target local` for local configuration. Serve prepares and builds before watching; press **Ctrl+C** to stop it.
 
@@ -126,7 +126,40 @@ Select an exact release, a minor family or a major family through the existing u
 
 `v1` accepts `1.x.y` but never `2.0.0`; `v1.2` accepts patch releases within `1.2`; a complete version stays exact. A new build resolves the highest matching published version in the selected OGP ring. Prepare records the exact release and checksums, and later stages reuse it. Floating selection requires release access; exact installed releases can restore from cache offline. OGP publication does not trigger your site or open an update PR.
 
-`platform.ring` selects OGP releases, independently of the site's deployment ring. Production sites using preview OGP receive a warning, not a deployment block. Changing the version selection also requires its corresponding shared-workflow reference; run `Update` after editing it directly, review and commit the coordinated changes. Settings, workflow triggers, inputs and secrets remain site-owned. Installed agent instructions and skills refresh during Update; builds use the selected package's matching PowerShell and Hugo components without overwriting tracked files.
+`platform.ring` selects OGP releases, independently of the site's deployment ring. Production builds and deployments reject preview OGP. Changing the version selection also requires its corresponding shared-workflow reference; run `Update` after editing it directly, review and commit the coordinated changes. Settings, workflow triggers, inputs and secrets remain site-owned. Installed agent instructions and skills refresh during Update; builds use the selected package's matching PowerShell and Hugo components without overwriting tracked files.
+
+### Preview approval
+
+Publish and validate a stable OGP release before a dependent site adopts its functionality. Preview OGP is for explicitly approved temporary testing only, never production. A preview setting, branch name, `-Ring preview`, prior approval, or successful build is not operator consent.
+
+After the operator explicitly approves the exact preview releases, record that decision in the site's `.OpenGuidePlatform/preview-approval.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "scope": "temporary-testing",
+  "approvedBy": "Name of the approving operator",
+  "reason": "The operator's specific testing purpose",
+  "expiresAt": "2026-12-01T12:00:00Z",
+  "releases": [
+    {
+      "releaseTag": "v2.3.0-Preview.1",
+      "sourceCommit": "EXACT_40_CHARACTER_COMMIT_FROM_RELEASE_MANIFEST",
+      "guideSiteSha256": "EXACT_64_CHARACTER_GUIDESITE_SHA256_FROM_RELEASE_MANIFEST"
+    }
+  ]
+}
+```
+
+The example is not approval. Use the actual manifest identities and operator-agreed expiry; do not copy placeholders. Resolution, installation, update, cached restores and resumed builds check this record. Family selections cannot transfer consent to an unlisted release. Changing approval invalidates prepared input fingerprints; expiry is checked again at use and deployment. Return to stable with `./build.ps1 Update -ring production` before production work.
+
+Non-release platform CI validates the explicitly non-publishable `0.0.0-local` package; it neither consumes nor publishes an unapproved preview. An exact stable tag selects the real stable package, which must pass sample validation and live verification before publication. Automatic preview publication is disabled.
+
+CI defaults to stable Hugo 0.164.0, the version used for local acceptance. An explicit `HUGO_BUILD_VERSION` repository variable overrides that default. Validate upgrades before changing it: Hugo 0.171 removed APIs still used by these sites, so floating `latest` is not a supported default.
+
+For separately operator-approved CI preview testing, the operator must supply the same JSON through `OGP_PREVIEW_APPROVAL`, passed to the reusable workflow's optional `preview-platform-approval` secret. Hosted jobs reject site-local approval files so Prepare cannot pass with consent that later isolated jobs lack. Inspect the already built candidate manifest, obtain approval for its exact identity, and supply that record when testing those same immutable assets. Do not rebuild or alter source to manufacture matching approval, automatically generate consent, or approve a different package with the same version. Stable release validation needs no preview consent. Never put secret values in logs or commit them to source.
+
+Agents must ask for that specific approval and must never invent the operator, reason, expiry or consent. The record enforces explicit configuration and identity matching; it does not cryptographically establish who wrote it. Protect it through repository review or managed external controls when independent human-identity enforcement is required. The synthetic `0.0.0-local` package remains available for platform regression testing and cannot deploy to production.
 
 **Upgrading an existing installation:** use the remote bootstrap command above once to obtain this update support. It migrates your existing source directory and `.OpenGuidePlatform/delivery.yaml` into settings, retains exact selection unless you request a version family, and keeps the JSON installation record. The old delivery file is removed only after a successful upgrade; failures roll back the migration. Existing settings and destination customizations are preserved. Thereafter use `./build.ps1 Update`; it honors your configured selection. An explicit ring-only update from an exact pin selects the latest release in that ring.
 

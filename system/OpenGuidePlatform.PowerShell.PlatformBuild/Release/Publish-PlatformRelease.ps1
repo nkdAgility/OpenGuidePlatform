@@ -69,6 +69,7 @@ if($LASTEXITCODE -eq 0){
     return
 }
 $updateRing=if($prerelease){'preview'}else{'production'}
+$validationCommands=if($prerelease){'./build.ps1 -Target preview'}else{"./build.ps1 -Target preview`n./build.ps1 -Target production"}
 $notes=@"
 ## For guide-site maintainers
 
@@ -80,11 +81,10 @@ On a review branch, run:
 
 ~~~~powershell
 ./build.ps1 Update -ring $updateRing -PlatformRelease $tag
-./build.ps1 -Target preview
-./build.ps1 -Target production
+$validationCommands
 ~~~~
 
-Review and commit the coordinated update. Your settings.yaml selects an exact release or a major/minor version family for local and CI builds. The installation record remains generated. Publishing this release does not trigger your site; its next build can select a matching family update. A production site using preview OGP receives a warning, not a deployment block.
+Review and commit the coordinated update. Your settings.yaml selects an exact release or a major/minor version family for local and CI builds. The installation record remains generated. Publishing this release does not trigger your site; its next build can select a matching family update. Production rejects preview OGP. Temporary preview testing requires explicit operator approval bound to the exact release, source commit and package checksum, with an expiry; see the preview approval section in the README.
 
 ### First installation
 
@@ -92,7 +92,7 @@ Review and commit the coordinated update. Your settings.yaml selects an exact re
 irm https://raw.githubusercontent.com/$Repository/main/bootstrap.ps1 | iex
 ~~~~
 
-Bootstrap defaults to preview. To select this exact release afterward, use the update command above. See the [installation and hosting instructions](https://github.com/$Repository/blob/$tag/readme.md) for prerequisites and first-site setup.
+Bootstrap defaults to stable. To select this exact release afterward, use the update command above. See the [installation and hosting instructions](https://github.com/$Repository/blob/$tag/readme.md) for prerequisites, preview approval and first-site setup.
 
 ### Downloads
 

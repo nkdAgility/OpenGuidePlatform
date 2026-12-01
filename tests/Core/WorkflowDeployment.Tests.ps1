@@ -9,8 +9,8 @@ Describe 'Deployment validates site data using the selected platform package' {
         $deployment=Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         New-Item "$deployment/site/.well-known" -ItemType Directory -Force|Out-Null
         '<script>throw new Error("Never execute site data")</script>'|Set-Content "$deployment/site/index.html"
-        @{sourceCommit=('a'*40);target='preview';platformVersion='1.0.0-preview'}|ConvertTo-Json|Set-Content "$deployment/site/.well-known/open-guide-platform.json"
-        $identity=New-GuideArtifactIdentity -ArtifactRoot "$deployment/site" -SourceCommit ('a'*40) -Target preview -Version '1.0.0-preview'
+        @{sourceCommit=('a'*40);target='preview';platformVersion='0.0.0-local'}|ConvertTo-Json|Set-Content "$deployment/site/.well-known/open-guide-platform.json"
+        $identity=New-GuideArtifactIdentity -ArtifactRoot "$deployment/site" -SourceCommit ('a'*40) -Target preview -Version '0.0.0-local'
         $identity|ConvertTo-Json -Depth 10|Set-Content "$deployment/artifact-identity.json"
         $report=@{Outcome='pass';SourceCommit=('a'*40);Target='preview'}
         $report|ConvertTo-Json|Set-Content "$deployment/artifact-validation.json"
@@ -46,6 +46,11 @@ Describe 'Deployment validates site data using the selected platform package' {
     It 'refuses dirty source before invoking hosting' {
         $identity.sourceDirty=$true;$identity|ConvertTo-Json -Depth 10|Set-Content "$deployment/artifact-identity.json"
         {Invoke-GuideArtifactDeployment @arguments -WorkspaceRoot $TestDrive -DeploymentAdapter missing.ps1}|Should -Throw '*clean source evidence*'
+    }
+    It 'refuses direct production deployment from an unidentified source checkout' {
+        $arguments.Target='production'
+        $arguments.DeploymentEnvironment='production'
+        {Invoke-GuideArtifactDeployment @arguments -WorkspaceRoot $TestDrive -DeploymentAdapter missing.ps1}|Should -Throw '*published stable OGP identity*'
     }
     It 'retains the provider URL separately from the configured custom domain' {
         $adapter=Join-Path $TestDrive 'wrong-host.ps1'

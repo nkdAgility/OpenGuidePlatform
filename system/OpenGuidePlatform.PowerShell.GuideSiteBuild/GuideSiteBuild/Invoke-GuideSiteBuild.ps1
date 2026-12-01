@@ -9,7 +9,6 @@ function Invoke-GuideSiteBuild {
         [string]$DeliveryContextPath,[int]$PullRequestNumber,[string]$BaseUrl,[string]$DeploymentUrl,[string]$DeploymentEnvironment,[switch]$Deploy,[string]$DeploymentAdapter
     )
     $ErrorActionPreference='Stop'
-    if($Stage -eq 'Dependencies'){Install-GuideBuildDependencies -WorkspaceRoot $WorkspaceRoot -Deployment:$Deploy -Scope $DependencyScope;return}
     $platformRoot=Split-Path (Split-Path $script:GuideBuildModuleRoot -Parent) -Parent
     $settings=if(Test-Path (Join-Path $WorkspaceRoot '.OpenGuidePlatform/settings.yaml')){& "$platformRoot/system/OpenGuidePlatform.PowerShell.GuideSiteAdoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $WorkspaceRoot -ReadSettings}
     if($settings){$SourcePath=[string]$settings.site.source}
@@ -17,6 +16,15 @@ function Invoke-GuideSiteBuild {
         $metadata=Join-Path (Split-Path (Split-Path $script:GuideBuildModuleRoot -Parent) -Parent) 'platform.json'
         $Version=if(Test-Path -LiteralPath $metadata){(Get-Content $metadata -Raw|ConvertFrom-Json).version}else{'0.0.0-local'}
     }
+    if((Test-Path (Join-Path $platformRoot 'platform.json')) -and -not (Test-Path (Join-Path $platformRoot 'release-manifest.json'))){
+        throw 'Platform identity requires a coordinated release manifest before build or dependency operations.'
+    }
+    if(Test-Path (Join-Path $platformRoot 'release-manifest.json')){
+        & "$platformRoot/system/OpenGuidePlatform.PowerShell.GuideSiteAdoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $WorkspaceRoot -PlatformPath $platformRoot -CheckPreviewConsent
+        $identity=Get-Content (Join-Path $platformRoot 'platform.json') -Raw|ConvertFrom-Json
+        if($identity.version -cne $Version){throw 'Build version differs from the executing platform. Select the intended platform package.'}
+    }
+    if($Stage -eq 'Dependencies'){Install-GuideBuildDependencies -WorkspaceRoot $WorkspaceRoot -Deployment:$Deploy -Scope $DependencyScope;return}
     if(-not $OutputPath){$OutputPath='.processing/guidesite/'+[guid]::NewGuid().ToString('N')}
     $contextPath=Join-Path $WorkspaceRoot "$OutputPath/delivery-context.json"
     $delivery=$null
@@ -31,6 +39,9 @@ function Invoke-GuideSiteBuild {
         }
         $Target=$delivery.target;$BaseUrl=$delivery.baseUrl;$DeploymentEnvironment=$delivery.deploymentEnvironment
         if(-not $DeploymentUrl){$DeploymentUrl=$BaseUrl}
+    }
+    if($Target -eq 'production' -and $Version.Contains('-') -and ($Version -ne '0.0.0-local' -or $Deploy -or $Stage -eq 'Deploy')){
+        throw 'Production requires published stable OGP. Preview approval permits temporary testing only; synthetic local packages cannot deploy.'
     }
     if($Deploy -and $Stage -ne 'All'){throw '-Deploy enables deployment after an All run. Use the Deploy operation for existing validated output.'}
     if(($Deploy -or $Stage -eq 'Deploy') -and $Target -eq 'local'){throw 'Deployment requires an explicit preview or production target.'}

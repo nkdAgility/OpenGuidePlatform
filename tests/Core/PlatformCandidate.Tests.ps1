@@ -2,6 +2,7 @@ BeforeAll {
     function ConvertTo-PackageManifest($Manifest) {
         $copy=@{}+$Manifest
         $copy.schemaVersion=2
+        $copy.channel=if($copy.version.Contains('-')){'preview'}else{'stable'}
         $copy.packages=@{GuideSite=@{archive='OpenGuidePlatform-GuideSite.zip';version=$copy.version;sha256=$copy.sha256}}
         $copy.Remove('archive');$copy.Remove('sha256');$copy.Remove('bootstrapSha256')
         return $copy
@@ -23,6 +24,10 @@ BeforeAll {
             try{$null=$zip.CreateEntry('../escaped.txt')}finally{$zip.Dispose()}
         }else{[IO.Compression.ZipFile]::CreateFromDirectory($payload,"$assets/OpenGuidePlatform-GuideSite.zip")}
         ConvertTo-PackageManifest @{product='OpenGuidePlatform';version=$Version;sourceCommit=$Commit;archive='OpenGuidePlatform-GuideSite.zip';sha256=if($CorruptInner){'0'*64}else{(Get-FileHash "$assets/OpenGuidePlatform-GuideSite.zip").Hash.ToLowerInvariant()};}|ConvertTo-Json -Depth 10|Set-Content "$assets/release-manifest.json"
+        # Explicit consent for the exact test package; not a product-generated approval.
+        $manifest=Get-Content "$assets/release-manifest.json" -Raw|ConvertFrom-Json
+        New-Item -ItemType Directory (Join-Path $PWD '.OpenGuidePlatform') -Force|Out-Null
+        @{schemaVersion=1;scope='temporary-testing';approvedBy='Fixture operator';reason='Candidate restoration regression';expiresAt=[DateTimeOffset]::UtcNow.AddHours(1).ToString('o');releases=@(@{releaseTag=('v'+$Version);sourceCommit=$Commit;guideSiteSha256=$manifest.packages.GuideSite.sha256})}|ConvertTo-Json -Depth 8|Set-Content (Join-Path $PWD '.OpenGuidePlatform/preview-approval.json')
         $bundle=Join-Path $Directory 'candidate.zip'
         [IO.Compression.ZipFile]::CreateFromDirectory($assets,$bundle)
         return $bundle
@@ -30,6 +35,7 @@ BeforeAll {
 }
 Describe 'Candidate ZIP restoration before publication' {
     BeforeEach {
+        $priorActions=$env:GITHUB_ACTIONS;$env:GITHUB_ACTIONS=$null
         $workflowEnvironment=@{}
         foreach($name in @('PLATFORM_RELEASE','PLATFORM_PACKAGE_URL','PLATFORM_PACKAGE_SHA256','PLATFORM_VERSION')){
             $workflowEnvironment[$name]=[Environment]::GetEnvironmentVariable($name)
@@ -44,6 +50,7 @@ Describe 'Candidate ZIP restoration before publication' {
         $arguments=@{PackageUrl='https://api.github.com/repos/example/platform/actions/artifacts/123/zip';ExpectedVersion='1.2.3-Preview.4';ExpectedCommit=('a'*40);OutputPath='.processing/install'}
     }
     AfterEach {
+        $env:GITHUB_ACTIONS=$priorActions
         Pop-Location
         foreach($name in $workflowEnvironment.Keys){[Environment]::SetEnvironmentVariable($name,$workflowEnvironment[$name])}
     }
@@ -118,11 +125,11 @@ Describe 'Candidate ZIP restoration before publication' {
     }
 }
 Describe 'Platform publication dependency' {
-    It 'allows publication for configured main and version-tag pushes, never PR or manual runs' {
+    It 'allows automatic publication only for validated stable-tag pushes' {
         Import-Module powershell-yaml -MinimumVersion 0.4.12
         $main=Get-Content "$root/.github/workflows/main.yaml" -Raw|ConvertFrom-Yaml
         # An exact allowlist prevents same-repository PR exceptions and bypass conditions.
-        $main.jobs.release['if'] | Should -Be '${{ github.event_name == ''push'' }}'
+        $main.jobs.release['if'] | Should -Be '${{ github.event_name == ''push'' && startsWith(github.ref, ''refs/tags/v'') && needs.build.outputs.version != ''0.0.0-local'' && !contains(needs.build.outputs.version, ''-'') }}'
     }
     It 'requires the direct sample consumer to succeed before publishing the same build artifact' {
         Import-Module powershell-yaml -MinimumVersion 0.4.12

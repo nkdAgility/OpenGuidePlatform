@@ -2,8 +2,9 @@
 # Remote install/update entry point: irm https://raw.githubusercontent.com/nkdAgility/OpenGuidePlatform/main/bootstrap.ps1 | iex
 function Invoke-OpenGuidePlatformBootstrap {
 [CmdletBinding(SupportsShouldProcess)]
-param([switch]$Install,[switch]$Update,[ValidateSet('preview','stable')][string]$Channel='preview',[string]$ReleaseTag,[string]$WorkspaceRoot=$PWD,[string]$SourcePath='site')
+param([switch]$Install,[switch]$Update,[ValidateSet('preview','stable')][string]$Channel='stable',[string]$ReleaseTag,[string]$WorkspaceRoot=$PWD,[string]$SourcePath='site')
 $ErrorActionPreference='Stop'
+if($ReleaseTag -and $ReleaseTag.Contains('-') -and -not $PSBoundParameters.ContainsKey('Channel')){$Channel='preview'}
 # The loader is source infrastructure; all adoption behavior comes from the verified release.
 $loader=Invoke-RestMethod 'https://raw.githubusercontent.com/nkdAgility/OpenGuidePlatform/main/system/OpenGuidePlatform.PowerShell.GuideSiteAdoption/Resolve-OpenGuidePlatform.ps1'
 $resolve=[scriptblock]::Create($loader)

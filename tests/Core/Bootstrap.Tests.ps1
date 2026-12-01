@@ -69,11 +69,13 @@ if(Test-Path "$WorkspaceRoot/simulate-stale-snapshot"){ $expected='0'*64 }
         [IO.Compression.ZipFile]::CreateFromDirectory($stage,"$assets/OpenGuidePlatform-GuideSite.zip")
         $manifest=@{nativeHugoModule=@{path='github.com/nkdAgility/OpenGuidePlatform/system/OpenGuidePlatform.Hugo.Guides';version="v$version";sourceCommit=('a'*40)};schemaVersion=1;product='OpenGuidePlatform';version=$version;sourceCommit=('a'*40);channel=if($version.Contains('-')){'preview'}else{'stable'};archive='OpenGuidePlatform-GuideSite.zip';sha256=(Get-FileHash "$assets/OpenGuidePlatform-GuideSite.zip").Hash.ToLowerInvariant()}
         [IO.File]::WriteAllText("$assets/release-manifest.json",(ConvertTo-PackageManifest $manifest|ConvertTo-Json -Depth 10))
+        Copy-Item "$assets/release-manifest.json" "$stage/release-manifest.json"
         $global:OgpBootstrapAssets["v$version"]=$assets
     }
 }
 Describe 'Guide-site installation and update' {
     BeforeEach {
+        $priorActions=$env:GITHUB_ACTIONS;$env:GITHUB_ACTIONS=$null
         Mock Invoke-RestMethod { [IO.File]::ReadAllText($resolver) }
         $global:OgpBootstrapOffline=$false
         $global:OgpLockFailure=$false
@@ -87,13 +89,83 @@ Describe 'Guide-site installation and update' {
         [IO.File]::WriteAllText("$workspace/site/go.mod",'module fixture')
         [IO.File]::WriteAllText("$workspace/site/hugo.yaml",'baseURL: https://example.test/')
         $parameters=@{WorkspaceRoot=$workspace;ReleaseTag='v1.2.3-Preview.1'}
+        # These tests explicitly exercise two approved, immutable preview fixtures.
+        # Guard tests below remove or alter this operator-supplied test consent.
+        [IO.Directory]::CreateDirectory("$workspace/.OpenGuidePlatform")|Out-Null
+        $approvedReleases=@(foreach($approvedTag in @('v1.2.3-Preview.1','v1.2.3-Preview.2')){
+            $manifest=Get-Content "$($global:OgpBootstrapAssets[$approvedTag])/release-manifest.json" -Raw|ConvertFrom-Json
+            @{releaseTag=$approvedTag;sourceCommit=$manifest.sourceCommit;guideSiteSha256=$manifest.packages.GuideSite.sha256}
+        })
+        @{schemaVersion=1;scope='temporary-testing';approvedBy='Fixture operator';reason='Explicit regression test consent';expiresAt=[DateTimeOffset]::UtcNow.AddHours(1).ToString('o');releases=$approvedReleases}|ConvertTo-Json -Depth 8|Set-Content "$workspace/.OpenGuidePlatform/preview-approval.json"
     }
     AfterEach {
+        $env:GITHUB_ACTIONS=$priorActions
         # The installed fixture imports a fake Build module; do not leak it into other tests.
         Get-Module OpenGuidePlatform.PowerShell.GuideSiteBuild,OpenGuidePlatform.PowerShell.GuideSiteAdoption,OpenGuidePlatform.PowerShell.Core -All | Where-Object { $_.Path.StartsWith($TestDrive+[IO.Path]::DirectorySeparatorChar) } | Remove-Module -Force
     }
+    It 'defaults a new installation to stable without preview consent' {
+        Remove-Item "$workspace/.OpenGuidePlatform/preview-approval.json"
+        & $bootstrap -Install -WorkspaceRoot $workspace
+        (Get-Content "$workspace/.OpenGuidePlatform/installation.json" -Raw|ConvertFrom-Json).releaseTag|Should -Be v1.2.3
+    }
+    It 'rejects preview installation without explicit approval before changing tracked inputs' {
+        Remove-Item "$workspace/.OpenGuidePlatform/preview-approval.json"
+        $before=(Get-FileHash "$workspace/site/go.mod").Hash
+        { & $bootstrap -Install @parameters }|Should -Throw '*explicit operator approval*'
+        (Get-FileHash "$workspace/site/go.mod").Hash|Should -Be $before
+        Test-Path "$workspace/.OpenGuidePlatform/installation.json"|Should -BeFalse
+    }
+    It 'rejects invalid preview consent: <Field>' -ForEach @(@{Field='expiresAt'},@{Field='scope'},@{Field='approvedBy'},@{Field='reason'},@{Field='releaseTag'},@{Field='sourceCommit'},@{Field='guideSiteSha256'}) {
+        $path="$workspace/.OpenGuidePlatform/preview-approval.json"
+        $approval=Get-Content $path -Raw|ConvertFrom-Json
+        if($Field -in @('releaseTag','sourceCommit','guideSiteSha256')){$approval.releases[0].$Field='wrong'}
+        elseif($Field -eq 'expiresAt'){$approval.expiresAt='2000-01-01T00:00:00Z'}
+        elseif($Field -eq 'scope'){$approval.scope='production'}else{$approval.$Field=''}
+        $approval|ConvertTo-Json -Depth 8|Set-Content $path
+        { & $bootstrap -Install @parameters }|Should -Throw '*explicit operator approval*'
+    }
+    It 'rechecks consent for installed and workflow restores and explicit paths' {
+        & $bootstrap -Install @parameters
+        Remove-Item "$workspace/.OpenGuidePlatform/preview-approval.json"
+        { & $resolver -WorkspaceRoot $workspace -UseInstalled }|Should -Throw '*explicit operator approval*'
+        { & $resolver -WorkspaceRoot $workspace -PlatformRelease v1.2.3-Preview.1 -OutputPath '.processing/unapproved-ci' }|Should -Throw '*explicit operator approval*'
+        { & $resolver -WorkspaceRoot $workspace -PlatformPath "$TestDrive/1.2.3-Preview.1/package" }|Should -Throw '*explicit operator approval*'
+    }
+    It 'leaves an unapproved installed preview through a stable update' {
+        & $bootstrap -Install @parameters
+        Remove-Item "$workspace/.OpenGuidePlatform/preview-approval.json"
+        & "$workspace/build.ps1" Update -Ring production -PlatformRelease v1.2.3
+        (Get-Content "$workspace/.OpenGuidePlatform/installation.json" -Raw|ConvertFrom-Json).releaseTag|Should -Be v1.2.3
+    }
+    It 'does not transfer preview consent to a newer release in the same family' {
+        & $bootstrap -Install @parameters
+        $path="$workspace/.OpenGuidePlatform/preview-approval.json"
+        $approval=Get-Content $path -Raw|ConvertFrom-Json
+        $approval.releases=@($approval.releases[0])
+        $approval|ConvertTo-Json -Depth 8|Set-Content $path
+        { & $resolver -WorkspaceRoot $workspace -PlatformSource Preview -PlatformRelease v1.2 }|Should -Throw '*explicit operator approval*'
+    }
+    It 'restores a platform CI candidate only with the separately supplied exact approval' {
+        $candidateAssets=Join-Path $workspace 'candidate-assets'
+        New-Item -ItemType Directory $candidateAssets|Out-Null
+        Copy-Item "$($global:OgpBootstrapAssets['v1.2.3-Preview.1'])/release-manifest.json","$($global:OgpBootstrapAssets['v1.2.3-Preview.1'])/OpenGuidePlatform-GuideSite.zip" $candidateAssets
+        $candidateBundle=Join-Path $workspace 'candidate.zip'
+        [IO.Compression.ZipFile]::CreateFromDirectory($candidateAssets,$candidateBundle)
+        Mock Invoke-WebRequest { Copy-Item $candidateBundle $OutFile }
+        $approvalJson=Get-Content "$workspace/.OpenGuidePlatform/preview-approval.json" -Raw
+        Remove-Item "$workspace/.OpenGuidePlatform/preview-approval.json"
+        $restore=@{WorkspaceRoot=$workspace;PackageUrl='https://example.test/candidate.zip';PackageSha256=(Get-FileHash $candidateBundle).Hash;ExpectedVersion='1.2.3-Preview.1';ExpectedCommit=('a'*40)}
+        { & $resolver @restore -OutputPath '.processing/denied-candidate' }|Should -Throw '*explicit operator approval*'
+        $prior=$env:OGP_PREVIEW_APPROVAL
+        try {
+            $env:OGP_PREVIEW_APPROVAL=$approvalJson
+            $restored=& $resolver @restore -OutputPath '.processing/approved-candidate'
+            (Get-Content "$restored/platform-resolution.json" -Raw|ConvertFrom-Json).mode|Should -Be candidate
+            Test-Path "$workspace/.OpenGuidePlatform/preview-approval.json"|Should -BeFalse
+        } finally { $env:OGP_PREVIEW_APPROVAL=$prior }
+    }
     It 'installs a minor preview selection and records a floating caller with exact installed identity' {
-        & $bootstrap -Install -WorkspaceRoot $workspace -ReleaseTag v1.2
+        & $bootstrap -Install -WorkspaceRoot $workspace -Channel preview -ReleaseTag v1.2
         $settings=Get-Content "$workspace/.OpenGuidePlatform/settings.yaml" -Raw|ConvertFrom-Yaml
         $settings.platform.version|Should -Be v1.2
         $settings.platform.ring|Should -Be preview
@@ -103,10 +175,10 @@ Describe 'Guide-site installation and update' {
         Get-Content "$workspace/.agents/skills/USAGE.md" -Raw|Should -Match "https://github.com/nkdAgility/OpenGuidePlatform/blob/$('a'*40)/system/OpenGuidePlatform.Agents.Integration/contributor-guide/setup.md#"
         $record.managedFiles.PSObject.Properties.Name|Should -Not -Contain '.OpenGuidePlatform/settings.yaml'
         Get-Content "$workspace/.github/workflows/main.yaml" -Raw|Should -Match '@v1.2-preview'
-        & "$workspace/build.ps1" -Target production|Should -Be 'GuideSite|1.2.3-Preview.2|production|site'
+        & "$workspace/build.ps1" -Target preview|Should -Be 'GuideSite|1.2.3-Preview.2|preview|site'
     }
     It 'preserves a configured minor family when remote bootstrap changes only its channel' {
-        & $bootstrap -Install -WorkspaceRoot $workspace -ReleaseTag v1.2
+        & $bootstrap -Install -WorkspaceRoot $workspace -Channel preview -ReleaseTag v1.2
         & $bootstrap -Update -WorkspaceRoot $workspace -Channel stable
         $settings=& $resolver -WorkspaceRoot $workspace -ReadSettings
         $settings.platform.version|Should -Be v1.2
@@ -208,7 +280,7 @@ Describe 'Guide-site installation and update' {
         {& $bootstrap -Update @parameters}|Should -Throw '*Conflicting delivery settings*'
     }
     It 'resumes local stages from the prepared package without another release lookup' {
-        & $bootstrap -Install -WorkspaceRoot $workspace -ReleaseTag v1.2
+        & $bootstrap -Install -WorkspaceRoot $workspace -Channel preview -ReleaseTag v1.2
         $platform=& "$workspace/.OpenGuidePlatform/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $workspace
         New-Item -ItemType Directory "$workspace/.processing/evidence"|Out-Null
         @{version='1.2.3-Preview.2';sourceCommit=('a'*40);platformRoot=[IO.Path]::GetRelativePath($workspace,$platform).Replace('\','/')}|ConvertTo-Json|Set-Content "$workspace/.processing/evidence/platform-context.json"
@@ -496,7 +568,7 @@ jobs:
         { & $resolver -WorkspaceRoot $workspace } | Should -Throw '*Cached package digest mismatch*'
     }
     It 'selects an installable preview when no release tag is supplied' {
-        & $bootstrap -Install -WorkspaceRoot $workspace
+        & $bootstrap -Install -WorkspaceRoot $workspace -Channel preview
         (Get-Content "$workspace/.OpenGuidePlatform/installation.json" -Raw|ConvertFrom-Json).releaseTag | Should -Be 'v1.2.3-Preview.2'
     }
     It 'rejects unsafe source paths before modifying the site' {
@@ -538,7 +610,7 @@ jobs:
         Push-Location $workspace
         try{
             Invoke-Expression ([IO.File]::ReadAllText($bootstrap))
-            (Get-Content .OpenGuidePlatform/installation.json -Raw|ConvertFrom-Json).releaseTag | Should -Be 'v1.2.3-Preview.2'
+            (Get-Content .OpenGuidePlatform/installation.json -Raw|ConvertFrom-Json).releaseTag | Should -Be 'v1.2.3'
             Invoke-Expression ([IO.File]::ReadAllText($bootstrap))
             (Get-Item AGENTS.md).LinkType | Should -Be SymbolicLink
         }finally{Pop-Location}

@@ -60,10 +60,24 @@ function Invoke-GuideArtifactDeployment {
         [Parameter(Mandatory)][string]$SourceCommit,[Parameter(Mandatory)][ValidateSet('canary','preview','production')][string]$Target,
         [string]$DeploymentEnvironment,[string]$DeploymentAdapter,[string]$ExpectedUrl)
     $ErrorActionPreference='Stop'
+    $platformRoot=Split-Path (Split-Path $script:GuideBuildModuleRoot -Parent) -Parent
+    $executingVersion='0.0.0-local'
+    if($Target -eq 'production' -and -not (Test-Path "$platformRoot/platform.json")){throw 'Production deployment requires a published stable OGP identity; source checkouts are for testing only.'}
+    if(Test-Path "$platformRoot/platform.json"){
+        $platform=Get-Content "$platformRoot/platform.json" -Raw|ConvertFrom-Json
+        $executingVersion=[string]$platform.version
+        if(-not (Test-Path "$platformRoot/release-manifest.json")){throw 'Platform identity requires a coordinated release manifest before deployment.'}
+        if(Test-Path "$platformRoot/release-manifest.json"){
+            & "$platformRoot/system/OpenGuidePlatform.PowerShell.GuideSiteAdoption/Resolve-OpenGuidePlatform.ps1" -WorkspaceRoot $WorkspaceRoot -PlatformPath $platformRoot -CheckPreviewConsent
+        }
+        if($Target -eq 'production' -and ([string]$platform.version).Contains('-')){throw 'Production deployment requires published stable OGP; preview and synthetic local packages are forbidden.'}
+    }
     if($Target -in @('canary','preview') -and ([string]::IsNullOrWhiteSpace($DeploymentEnvironment) -or $DeploymentEnvironment -in @('prod','production'))){throw "$Target deployment requires a named non-production environment. Supply DeploymentEnvironment; production aliases are forbidden."}
     if($Target -eq 'production' -and $DeploymentEnvironment -and $DeploymentEnvironment -notin @('prod','production')){throw 'Production deployment cannot select a preview environment. Correct Target or DeploymentEnvironment.'}
     $null=Confirm-GuideDeploymentData -DeploymentRoot $DeploymentRoot -SourceCommit $SourceCommit -Target $Target -DeploymentEnvironment $DeploymentEnvironment
     $identity=Read-GuideEvidence "$DeploymentRoot/artifact-identity.json" -Json -MaximumBytes 16777216
+    if($identity.version -cne $executingVersion){throw 'Artifact platform version differs from the executing platform. Restore the exact platform and recheck its preview approval before deployment.'}
+    if($Target -eq 'production' -and ([string]$identity.version).Contains('-')){throw 'Production deployment rejects artifacts built with prerelease OGP.'}
     if(-not $identity.ContainsKey('sourceDirty') -or $identity.sourceDirty -isnot [bool] -or $identity.sourceDirty){throw 'Deploy requires clean source evidence. Commit changes and rebuild before deploying.'}
     $environment=if($Target -eq 'production'){'production'}else{$DeploymentEnvironment}
     if($DeploymentAdapter){

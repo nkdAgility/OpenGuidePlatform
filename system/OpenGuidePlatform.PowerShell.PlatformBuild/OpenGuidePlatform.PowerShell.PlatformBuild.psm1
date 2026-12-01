@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'Versioning/Get-PlatformBuildVersion.ps1')
+. (Join-Path $PSScriptRoot 'Versioning/Get-PlatformCIBuildIdentity.ps1')
 . (Join-Path $PSScriptRoot 'Diagnostics/BuildFailure.ps1')
 # Platform engineering depends on the consumer Build module, never the reverse.
 function Invoke-PlatformBuildOperation {
@@ -105,4 +106,4 @@ function Invoke-PlatformBuild {
         Write-Host "Verified both published packages for $ReleaseTag."
     }
 }
-Export-ModuleMember -Function Get-PlatformBuildVersion,New-PlatformBuildFailure,Write-PlatformTestSummary,Invoke-PlatformBuild,Invoke-PlatformBuildOperation,Test-PlatformCandidateSample
+Export-ModuleMember -Function Get-PlatformBuildVersion,Get-PlatformCIBuildIdentity,New-PlatformBuildFailure,Write-PlatformTestSummary,Invoke-PlatformBuild,Invoke-PlatformBuildOperation,Test-PlatformCandidateSample

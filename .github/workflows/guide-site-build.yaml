@@ -48,6 +48,9 @@ on:
     secrets:
       static-web-app-token:
         required: false
+      preview-platform-approval:
+        description: Operator-issued exact-release approval JSON for temporary preview testing only
+        required: false
 permissions:
   contents: read
   actions: read
@@ -63,6 +66,7 @@ env:
   PLATFORM_PACKAGE_URL: ${{ inputs.platform-package-url }}
   PLATFORM_PACKAGE_SHA256: ${{ inputs.platform-package-sha256 }}
   PLATFORM_VERSION: ${{ inputs.platform-version }}
+  OGP_PREVIEW_APPROVAL: ${{ secrets.preview-platform-approval }}
 jobs:
   prepare:
     name: Prepare
@@ -92,7 +96,7 @@ jobs:
           persist-credentials: false
       - uses: peaceiris/actions-hugo@v3
         with:
-          hugo-version: ${{ vars.HUGO_BUILD_VERSION || 'latest' }}
+          hugo-version: ${{ vars.HUGO_BUILD_VERSION || '0.164.0' }}
           extended: true
       - uses: actions/setup-go@v7
         with:
@@ -199,7 +203,7 @@ jobs:
           path: .processing
       - uses: peaceiris/actions-hugo@v3
         with:
-          hugo-version: ${{ vars.HUGO_BUILD_VERSION || 'latest' }}
+          hugo-version: ${{ vars.HUGO_BUILD_VERSION || '0.164.0' }}
           extended: true
       - uses: actions/setup-go@v7
         with:

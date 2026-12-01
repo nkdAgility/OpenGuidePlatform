@@ -28,8 +28,9 @@ jobs:
     name: Build 
     runs-on: ubuntu-24.04
     outputs:
-      version: ${{ steps.gitversion.outputs.semVer }}
+      version: ${{ steps.gitversion.outputs.package-version }}
       source-commit: ${{ steps.gitversion.outputs.sha }}
+      sample-target: ${{ steps.gitversion.outputs.sample-target }}
       artifact-id: ${{ steps.assets.outputs.artifact-id }}
       package-url: ${{ format('https://api.github.com/repos/{0}/actions/artifacts/{1}/zip', github.repository, steps.assets.outputs.artifact-id) }}
       package-sha256: ${{ steps.assets.outputs.artifact-digest }}
@@ -45,7 +46,7 @@ jobs:
           versionSpec: '6.x'
       - uses: peaceiris/actions-hugo@v3
         with:
-          hugo-version: ${{ vars.HUGO_BUILD_VERSION || 'latest' }}
+          hugo-version: ${{ vars.HUGO_BUILD_VERSION || '0.164.0' }}
           extended: true
       - uses: actions/setup-go@v7
         with:
@@ -57,10 +58,12 @@ jobs:
       - name: Calculate release version
         id: gitversion
         run: ./.build/Get-PlatformVersion.ps1
-      - name: Build, package and verify distribution
+      - name: Validate source with a non-publishable test package
+        run: ./build.ps1 -Version 0.0.0-local -OutputPath .processing/platform-validation
+      - name: Package versioned distribution without consuming it
         env:
-          PLATFORM_VERSION: ${{ steps.gitversion.outputs.semVer }}
-        run: ./build.ps1 -Version $env:PLATFORM_VERSION -OutputPath .processing/platform-package
+          PLATFORM_VERSION: ${{ steps.gitversion.outputs.package-version }}
+        run: ./build.ps1 -Stage Package -Version $env:PLATFORM_VERSION -OutputPath .processing/platform-package
       - name: Retain candidate release assets
         id: assets
         uses: actions/upload-artifact@v7
@@ -78,16 +81,18 @@ jobs:
     with:
       source-ref: ${{ needs.build.outputs.source-commit }}
       source-path: examples/reference-guide-site
+      target: ${{ needs.build.outputs.sample-target }}
       deploy: ${{ github.event_name != 'merge_group' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
       platform-version: ${{ needs.build.outputs.version }}
       platform-package-url: ${{ needs.build.outputs.package-url }}
       platform-package-sha256: ${{ needs.build.outputs.package-sha256 }}
     secrets:
       static-web-app-token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_BLUE_FIELD_06CEA8C03 }}
+      preview-platform-approval: ${{ secrets.OGP_PREVIEW_APPROVAL }}
   release:
     name: Release
     needs: [build, sample]
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.build.outputs.version != '0.0.0-local' && !contains(needs.build.outputs.version, '-') }}
     permissions:
       contents: write
     runs-on: ubuntu-24.04

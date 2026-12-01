@@ -15,7 +15,7 @@ Describe 'Consumer and platform package separation' {
         Copy-Item "$root/system/OpenGuidePlatform.PowerShell.GuideSiteAdoption/Confirm-PlatformPackage.ps1" "$guide/system/OpenGuidePlatform.PowerShell.GuideSiteAdoption/"
         Set-Content "$guide/system/OpenGuidePlatform.PowerShell.GuideSiteBuild/OpenGuidePlatform.PowerShell.GuideSiteBuild.psm1" '# fixture'
         Set-Content "$engineering/system/OpenGuidePlatform.PowerShell.PlatformBuild/OpenGuidePlatform.PowerShell.PlatformBuild.psm1" '# fixture'
-        $identity=@{product='OpenGuidePlatform';version='1.0.0-Preview.1';sourceCommit=('a'*40)}
+        $identity=@{product='OpenGuidePlatform';version='1.0.0';sourceCommit=('a'*40)}
         $identity|ConvertTo-Json|Set-Content "$guide/platform.json"
         [IO.Compression.ZipFile]::CreateFromDirectory($guide,"$assets/OpenGuidePlatform-GuideSite.zip")
         $dependency=@{version=$identity.version;sha256=(Get-FileHash "$assets/OpenGuidePlatform-GuideSite.zip").Hash.ToLowerInvariant()}
@@ -24,6 +24,7 @@ Describe 'Consumer and platform package separation' {
         $platformIdentity|ConvertTo-Json -Depth 10|Set-Content "$engineering/platform-build.json"
         [IO.Compression.ZipFile]::CreateFromDirectory($engineering,"$assets/OpenGuidePlatform-PlatformBuild.zip")
         $manifest=@{}+$identity
+        $manifest.channel='stable'
         $manifest.schemaVersion=2
         $manifest.packages=@{
             GuideSite=@{archive='OpenGuidePlatform-GuideSite.zip';version=$identity.version;sha256=$dependency.sha256}
