@@ -88,7 +88,7 @@ Describe 'Rendered SEO metadata' {
     It 'renders the agreed single-paragraph footer with separate site and platform versions' {
         $html=Read-SeoPage 'configured/index.html'
         $footer=[regex]::Match($html,'(?s)<footer\b.*?</footer>').Value
-        $footer|Should -Match 'v2\.0\.9 of this site was built by <a href="https://openguideplatform.com/">OpenGuidePlatform</a> v2\.4\.1 · Design and theme by <a href="https://hinshelwood.com/">Martin Hinshelwood</a>\.'
+        $footer|Should -Match 'v2\.0\.9 of this site was built by <a href="https://github.com/nkdAgility/OpenGuidePlatform/">OpenGuidePlatform</a> v2\.4\.1 · Design and theme by <a href="https://hinshelwood.com/">Martin Hinshelwood</a>\.'
         $footer|Should -Not -Match 'All rights reserved|Website design|<br\b'
     }
     It 'uses a separate homepage title with site-name fallback' {
